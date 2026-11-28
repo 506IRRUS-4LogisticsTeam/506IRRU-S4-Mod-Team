@@ -1,0 +1,17 @@
+MetaFileClass {
+ Name "{15C2FB68B6D498D8}Configs/Clutter/c_Pteridium_aquilinum_01_small.conf"
+ Configurations {
+  CONFResourceClass PC {
+  }
+  CONFResourceClass XBOX_ONE : PC {
+  }
+  CONFResourceClass XBOX_SERIES : PC {
+  }
+  CONFResourceClass PS4 : PC {
+  }
+  CONFResourceClass PS5 : PC {
+  }
+  CONFResourceClass HEADLESS : PC {
+  }
+ }
+}

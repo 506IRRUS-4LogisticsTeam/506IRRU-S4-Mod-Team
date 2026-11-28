@@ -1,0 +1,8 @@
+Grass : "{4CCA2FAC8DFB85F2}Assets/Clutter/Procedural/cp_grass_01_aut.emat" {
+ Plants 40
+ Height 0.185
+ HeightRandomOffset 0.075
+ Edge 0.092
+ EdgeRandomOffset 0.036
+ ZenithRandomOffset 22
+}

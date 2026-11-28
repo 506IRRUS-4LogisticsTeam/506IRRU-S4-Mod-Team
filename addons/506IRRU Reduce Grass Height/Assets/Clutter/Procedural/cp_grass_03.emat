@@ -1,0 +1,53 @@
+Grass {
+ Color 0.784 0.784 0.784 1
+ SpecularIBL 0.502 0.502 0.502 1
+ BCRMap "{5ECE46F72A83760F}Assets/Clutter/Procedural/Data/c_GrassAtlas_01_BCR.edds"
+ OpacityMap "{A889372677E3EEB7}Assets/Clutter/Procedural/Data/c_GrassAtlas_01_A.edds"
+ NTOMap "{F4F0EF95B625FBA5}Assets/Clutter/Procedural/Data/c_GrassAtlas_01_NTO.edds"
+ NormalPower 1.25
+ SatMapBlendMask "{B486FE162B9BDF9A}Assets/Clutter/Procedural/Data/c_GrassAtlas_01_MASK.edds"
+ SatMapLerp 0.8
+ SatMapBrightness 0.5
+ Occlusion 8
+ SpecularMul 0.75
+ DielectricReflectance 0.02
+ AOToCavity 0.5
+ WetnessScale 0.15
+ SSSColorLV -6
+ Plants 14
+ BladesCount 3
+ Height 0.13
+ HeightRandomOffset 0.07
+ FarHide 1
+ Edge 0.2
+ EdgeRandomOffset 0.014
+ EdgeBottomScale 0.943
+ Zenith 8
+ ZenithRandomOffset 8
+ Overlap 0.375
+ Distribution "2 1 1 1 1 1 1 3 3 3 3"
+ ScaleDistribution "1 0.9 0.9 0.9 1 1 1 1.3 1.3 1.3 1.3"
+ DistanceDistribution "0.4 1 0.87 0.75 1 0.87 0.75 1 0.9 0.8 0.75"
+ ZenithDistribution "0 0 0 0 0 0 0 0 0 0 0"
+ DistributionAtlasUVs {
+  0.65 1 0 0.5
+  0 0.65 0.35 0.65
+  0 0.65 0.35 0.65
+  0 0.65 0.35 0.65
+  0 0.65 0 0.35
+  0 0.65 0 0.35
+  0 0.65 0 0.35
+  0.65 1 0.52 0.995
+  0.65 1 0.52 0.995
+  0.65 1 0.52 0.995
+  0.65 1 0.52 0.995
+ }
+ DistributionMap "{FB626B61B44DAA9F}Assets/Clutter/Masks/cp_grass_03_v2_CMASK.edds"
+ TexPlants 11
+ DistantLOD 1
+ WindLocalSpeed 0.7
+ WindSmoothness 0.7
+ WindLightness 0.1
+ WindLightnessOffset 0.5
+ ObstacleFlatteningAffection 0.65
+}
