@@ -1,0 +1,17 @@
+MetaFileClass {
+ Name "{37B3F42950EEF0B1}Configs/Clutter/c_Dryopteris_filix-mas_01_sparse.conf"
+ Configurations {
+  CONFResourceClass PC {
+  }
+  CONFResourceClass XBOX_ONE : PC {
+  }
+  CONFResourceClass XBOX_SERIES : PC {
+  }
+  CONFResourceClass PS4 : PC {
+  }
+  CONFResourceClass PS5 : PC {
+  }
+  CONFResourceClass HEADLESS : PC {
+  }
+ }
+}
