@@ -15,14 +15,15 @@ Grass {
  AOToCavity 1
  WetnessScale 0.15
  SSSColorLV -6
- Plants 19
+ Plants 22
  BladesCount 2
- Height 0.111
- HeightRandomOffset 0.074
- Edge 0.211
- EdgeRandomOffset 0.013
+ Height 0.144
+ HeightRandomOffset 0.041
+ Edge 0.164
+ EdgeRandomOffset 0.01
  EdgeBottomScale 0.6
  Zenith 15
+ ZenithRandomOffset 5
  Overlap 0.375
  LayerEdgeHeight 0.85
  Distribution "3 32 32 32 32 7 7 1 1 1"

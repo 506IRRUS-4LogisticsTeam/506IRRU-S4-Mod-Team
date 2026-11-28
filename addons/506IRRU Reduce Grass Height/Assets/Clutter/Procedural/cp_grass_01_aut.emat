@@ -14,12 +14,12 @@ Grass {
  AOToCavity 0
  WetnessScale 0.25
  PorosityScale 0.7
- Plants 38
- Height 0.156
- HeightRandomOffset 0.104
+ Plants 40
+ Height 0.185
+ HeightRandomOffset 0.075
  FarHide 0.35
- Edge 0.25
- EdgeRandomOffset 0.1
+ Edge 0.135
+ EdgeRandomOffset 0.054
  EdgeBottomScale 1
  Zenith 0
  ZenithRandomOffset 22

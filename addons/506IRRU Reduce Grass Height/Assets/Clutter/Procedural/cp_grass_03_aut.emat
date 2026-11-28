@@ -15,8 +15,8 @@ Grass {
  WetnessScale 0.5
  PorosityScale 0.4
  Plants 40
- Height 0.104
- HeightRandomOffset 0.069
+ Height 0.14
+ HeightRandomOffset 0.033
  FarHide 0.8
  Edge 0.255
  EdgeRandomOffset 0.06

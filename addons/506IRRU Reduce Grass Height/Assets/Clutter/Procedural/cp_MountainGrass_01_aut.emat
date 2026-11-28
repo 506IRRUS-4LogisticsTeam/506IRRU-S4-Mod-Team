@@ -4,12 +4,12 @@ Grass : "{1380BA242AFA1447}Assets/Clutter/Procedural/cp_MountainGrass_01.emat" {
  SatMapBlendMask "{4374DB8A2BBA8FE2}Assets/Clutter/Procedural/Data/polyplane_MountainGrass_01_aut_MASK.edds"
  SatMapLerp 1
  SatMapBrightness 0.4
- Plants 39
+ Plants 40
  BladesCount 1
- Height 0.111
- HeightRandomOffset 0.074
- Edge 0.158
- EdgeRandomOffset 0.052
+ Height 0.144
+ HeightRandomOffset 0.041
+ Edge 0.123
+ EdgeRandomOffset 0.041
  Zenith 10
  ZenithRandomOffset 10
  WindLightness 0.075
