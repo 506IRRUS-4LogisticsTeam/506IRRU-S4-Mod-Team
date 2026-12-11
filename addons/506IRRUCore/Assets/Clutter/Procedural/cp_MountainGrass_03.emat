@@ -1,0 +1,15 @@
+Grass : "{1380BA242AFA1447}Assets/Clutter/Procedural/cp_MountainGrass_01.emat" {
+ SatMapLerp 0
+ Plants 16
+ Height 0.157
+ HeightRandomOffset 0.079
+ Edge 0.157
+ EdgeRandomOffset 0.078
+ Zenith 10
+ ZenithRandomOffset 5
+ ScaleDistribution "0.8 0.7 0.7 0.7 0.7 1 1 1 1.1 1.1"
+ DistributionMap "{36BD18DD17F96903}Assets/Clutter/Masks/cp_MountainGrass_03_CMASK.edds"
+ DistribUVScale 50
+ HeightTreshold 0
+ WindLightness 0.075
+}

@@ -1,0 +1,17 @@
+MetaFileClass {
+ Name "{EAEB94B4ED80AC3E}Configs/Clutter/c_Urtica_dioica_01_dense_aut.conf"
+ Configurations {
+  CONFResourceClass PC {
+  }
+  CONFResourceClass XBOX_ONE : PC {
+  }
+  CONFResourceClass XBOX_SERIES : PC {
+  }
+  CONFResourceClass PS4 : PC {
+  }
+  CONFResourceClass PS5 : PC {
+  }
+  CONFResourceClass HEADLESS : PC {
+  }
+ }
+}

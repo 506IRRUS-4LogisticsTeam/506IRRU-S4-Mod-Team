@@ -1,0 +1,17 @@
+MetaFileClass {
+ Name "{A281CB1DB0E455A1}Configs/Clutter/c_Carduus_acanthoides_01_dense.conf"
+ Configurations {
+  CONFResourceClass PC {
+  }
+  CONFResourceClass XBOX_ONE : PC {
+  }
+  CONFResourceClass XBOX_SERIES : PC {
+  }
+  CONFResourceClass PS4 : PC {
+  }
+  CONFResourceClass PS5 : PC {
+  }
+  CONFResourceClass HEADLESS : PC {
+  }
+ }
+}
