@@ -1,8 +1,0 @@
-GameProject {
- ID "506IRRUReduceGrassHeight"
- GUID "6AF919F3AC111581"
- TITLE "506IRRU Reduce Grass Height"
- Dependencies {
-  "58D0FB3206B6F859"
- }
-}
