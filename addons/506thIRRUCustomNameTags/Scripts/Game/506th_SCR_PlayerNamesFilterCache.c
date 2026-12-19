@@ -1,32 +1,17 @@
 //------------------------------------------------------------------------------------------------
+//! Vanilla UI asks this cache for nearly every player name it shows (scoreboard, chat, VON display,
+//! name tags, notifications, group and deploy menus, map markers, editor), so this one override
+//! covers them. A few task and group-settings screens read PlayerManager directly and still show
+//! the platform name.
 modded class SCR_PlayerNamesFilterCache
 {
 	//------------------------------------------------------------------------------------------------
 	override string GetPlayerDisplayName(int playerId)
 	{
-		if (playerId <= 0)
-		{
-			Print(string.Format("[CustomNames] Invalid player ID %1 for display name", playerId), LogLevel.WARNING);
-			return super.GetPlayerDisplayName(playerId);
-		}
-		
-		string originalName = super.GetPlayerDisplayName(playerId);
-		
-		CustomNamesManager manager = CustomNamesManager.GetInstance();
-		if (manager)
-		{
-			string customName = manager.GetCustomName(playerId);
-			
-			if (!customName.IsEmpty())
-			{
-				return customName;
-			}
-		}
-		else
-		{
-			Print("[CustomNames] Filter manager not available", LogLevel.WARNING);
-		}
-		
-		return originalName;
+		string customName = CustomNamesManager.GetInstance().GetCustomName(playerId);
+		if (!customName.IsEmpty())
+			return customName;
+
+		return super.GetPlayerDisplayName(playerId);
 	}
 }

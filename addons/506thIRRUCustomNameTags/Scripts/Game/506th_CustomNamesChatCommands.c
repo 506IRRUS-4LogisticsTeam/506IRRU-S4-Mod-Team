@@ -51,56 +51,52 @@ class IRRU_CustomNamesChatCommands
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! \param data the text after the command; the chat panel has already trimmed it
 	protected void OnSetNameCommand(SCR_ChatPanel panel, string data)
 	{
-		string argument = data;
-		argument.Trim();
-
-		if (argument.IsEmpty())
+		if (data.IsEmpty())
 		{
 			Feedback(string.Format("Usage: %1setname <YourName>", SCR_ChatPanelManager.CHAT_COMMAND_CHARACTER));
 			return;
 		}
 
-		SendToComponent("setname " + argument);
+		SCR_ChatComponent chatComponent = GetLocalChatComponent();
+		if (chatComponent)
+			chatComponent.IRRU_RequestSetName(data);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void OnResetNameCommand(SCR_ChatPanel panel, string data)
 	{
-		SendToComponent("resetname");
+		SCR_ChatComponent chatComponent = GetLocalChatComponent();
+		if (chatComponent)
+			chatComponent.IRRU_RequestResetName();
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void OnMyNameCommand(SCR_ChatPanel panel, string data)
 	{
-		SendToComponent("myname");
+		SCR_ChatComponent chatComponent = GetLocalChatComponent();
+		if (chatComponent)
+			chatComponent.IRRU_ShowMyName();
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Route through the chat component so the existing local processing,
-	//! validation feedback and server RPC are reused unchanged.
-	protected void SendToComponent(string commandMsg)
+	//! The requests go through the chat component because it sits on the local player controller,
+	//! which is what lets the server tell who is asking.
+	protected SCR_ChatComponent GetLocalChatComponent()
 	{
 		PlayerController playerController = GetGame().GetPlayerController();
 		if (!playerController)
-			return;
+			return null;
 
-		SCR_ChatComponent chatComponent = SCR_ChatComponent.Cast(playerController.FindComponent(SCR_ChatComponent));
-		if (!chatComponent)
-			return;
-
-		chatComponent.IRRU_ProcessLocalCommand(commandMsg, playerController.GetPlayerId());
+		return SCR_ChatComponent.Cast(playerController.FindComponent(SCR_ChatComponent));
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void Feedback(string message)
 	{
-		PlayerController playerController = GetGame().GetPlayerController();
-		if (!playerController)
-			return;
-
-		SCR_ChatComponent chatComponent = SCR_ChatComponent.Cast(playerController.FindComponent(SCR_ChatComponent));
+		SCR_ChatComponent chatComponent = GetLocalChatComponent();
 		if (chatComponent)
 			chatComponent.ShowMessage(message);
 	}

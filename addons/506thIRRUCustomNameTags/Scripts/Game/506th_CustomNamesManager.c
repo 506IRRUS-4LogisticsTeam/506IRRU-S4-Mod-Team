@@ -6,248 +6,190 @@ class CustomNameEntry
 	string m_sLastPlayerName;
 }
 
+//------------------------------------------------------------------------------------------------
+//! Custom name store. Two tables with different lifetimes:
+//! - session names (player id -> name) exist on every machine and are what the UI reads.
+//!   The server owns them; clients receive them through CustomNamesNetworkEntity.
+//! - saved names (identity id -> entry) exist on the server only and are written to the profile,
+//!   because a player's identity id cannot be read on a client.
 class CustomNamesManager
 {
+	protected static const string SAVE_FILE_PATH = "$profile:custom_names.json";
+	protected static const int NAME_MIN_LENGTH = 3;
+	protected static const int NAME_MAX_LENGTH = 30;
+
+	protected ref map<int, string> m_mSessionNames = new map<int, string>();
 	protected ref map<string, ref CustomNameEntry> m_CustomNames = new map<string, ref CustomNameEntry>();
-	protected string m_SaveFilePath = "$profile:custom_names.json";
-	protected bool m_bInitialized = false;
-	
+	protected bool m_bSavedNamesLoaded;
+
 	protected static ref CustomNamesManager s_Instance;
-	
+
 	//------------------------------------------------------------------------------------------------
 	static CustomNamesManager GetInstance()
 	{
 		if (!s_Instance)
 			s_Instance = new CustomNamesManager();
-		
+
 		return s_Instance;
-	}
-	
-	//------------------------------------------------------------------------------------------------
-	void CustomNamesManager()
-	{
-		if (m_bInitialized)
-			return;
-		
-		m_bInitialized = true;
-		Print("[CustomNames] CustomNamesManager initialized", LogLevel.NORMAL);
-		
-		if (GetGame().InPlayMode() && Replication.IsServer())
-		{
-			Print("[CustomNames] Server-side initialization: Loading persistence and setting up player events", LogLevel.NORMAL);
-			LoadCustomNames();
-			
-			SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
-			if (gameMode)
-			{
-				gameMode.GetOnPlayerConnected().Insert(OnPlayerConnected);
-				gameMode.GetOnPlayerDisconnected().Insert(OnPlayerDisconnected);
-			}
-			else
-			{
-				Print("[CustomNames] GameMode not available during initialization", LogLevel.ERROR);
-			}
-		}
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void OnPlayerConnected(int playerId)
+	//! \return true on the machine that owns the saved names file
+	protected bool IsSaveHost()
 	{
-		CustomNamesNetworkEntity net = CustomNamesNetworkEntity.Get();
-		if (net)
-			net.OnPlayerConnectedWithRetry(playerId, 0);
-		else
-			Print("[CustomNames] Network entity not available during player connection", LogLevel.ERROR);
+		return GetGame().InPlayMode() && Replication.IsServer();
 	}
-	
+
 	//------------------------------------------------------------------------------------------------
-	protected void OnPlayerDisconnected(int playerId)
+	//! Read the saved names the first time the server needs them. Not done in the constructor: this
+	//! object is a static that can be created in Workbench edit mode or on a client and still be
+	//! alive when the same process later hosts, and saving from a table that was never loaded would
+	//! wipe the file.
+	//! \return false on a client, and on a server whose save file exists but could not be read
+	protected bool EnsureSavedNamesLoaded()
 	{
-		// Custom names are already persisted in the file, nothing to do here
-	}
-	
-	//------------------------------------------------------------------------------------------------
-	protected void BroadcastRestoredName(int playerId, string customName)
-	{
-		PlayerController pc = GetGame().GetPlayerController();
-		if (pc)
-		{
-			SCR_ChatComponent chatComp = SCR_ChatComponent.Cast(pc.FindComponent(SCR_ChatComponent));
-			if (chatComp)
-			{
-				CustomNamesNetworkEntity net = CustomNamesNetworkEntity.Get();
-				if (net)
-				{
-					net.BroadcastNameDelayed(playerId, customName);
-				}
-			}
-		}
-	}
-	
-	//------------------------------------------------------------------------------------------------
-	bool SetCustomName(int playerId, string customName)
-	{
-		string playerUID = GetPlayerUID(playerId);
-		if (playerUID.IsEmpty())
+		if (m_bSavedNamesLoaded)
+			return true;
+
+		if (!IsSaveHost())
 			return false;
-		
-		if (!customName.IsEmpty() && !ValidateCustomName(customName))
-			return false;
-		
-		CustomNameEntry entry;
-		if (!m_CustomNames.Find(playerUID, entry))
-		{
-			entry = new CustomNameEntry();
-			m_CustomNames[playerUID] = entry;
-		}
-		
-		entry.m_sCustomName = customName;
-		entry.m_iLastUpdated = System.GetUnixTime();
-		entry.m_sLastPlayerName = GetPlayerName(playerId);
-		
-		if (GetGame().InPlayMode() && Replication.IsServer())
-			SaveCustomNames();
-		
-		return true;
+
+		m_bSavedNamesLoaded = LoadCustomNames();
+		return m_bSavedNamesLoaded;
 	}
-	
+
 	//------------------------------------------------------------------------------------------------
-	void UpdateCustomNameLocal(int playerId, string customName)
-	{
-		string playerUID = GetPlayerUID(playerId);
-		if (playerUID.IsEmpty())
-			return;
-		
-		CustomNameEntry entry;
-		if (!m_CustomNames.Find(playerUID, entry))
-		{
-			entry = new CustomNameEntry();
-			m_CustomNames[playerUID] = entry;
-		}
-		
-		entry.m_sCustomName = customName;
-		entry.m_iLastUpdated = System.GetUnixTime();
-		entry.m_sLastPlayerName = GetPlayerName(playerId);
-	}
-	
-	//------------------------------------------------------------------------------------------------
+	//! \return the player's custom name, or an empty string if they have none
 	string GetCustomName(int playerId)
 	{
-		string playerUID = GetPlayerUID(playerId);
-		if (playerUID.IsEmpty())
-			return "";
-		
-		CustomNameEntry entry;
-		if (m_CustomNames.Find(playerUID, entry))
-			return entry.m_sCustomName;
-		
-		return "";
+		string customName;
+		m_mSessionNames.Find(playerId, customName);
+		return customName;
 	}
-	
+
 	//------------------------------------------------------------------------------------------------
+	//! \return the custom name saved under an identity id or fallback key (server only), or an empty string
 	string GetCustomNameByUID(string playerUID)
 	{
+		EnsureSavedNamesLoaded();
+
 		CustomNameEntry entry;
 		if (m_CustomNames.Find(playerUID, entry))
 			return entry.m_sCustomName;
-		
+
 		return "";
 	}
-	
+
 	//------------------------------------------------------------------------------------------------
-	protected string GetPlayerUID(int playerId)
+	//! Set a player's name for this session without saving it. This is what clients run when the
+	//! server tells them about a name.
+	//! \param customName empty removes the name
+	void UpdateCustomNameLocal(int playerId, string customName)
 	{
-		string identityId = "";
-		
-		if (GetGame().InPlayMode() && Replication.IsServer())
+		if (customName.IsEmpty())
+			m_mSessionNames.Remove(playerId);
+		else
+			m_mSessionNames.Set(playerId, customName);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Set or clear a player's name. The server also saves the change to the profile, under the
+	//! player's identity id or, while they have none, under the fallback key.
+	//! \param customName empty clears the name
+	//! \return false if the name is not allowed
+	bool SetCustomName(int playerId, string customName)
+	{
+		if (!customName.IsEmpty() && !ValidateCustomName(customName))
+			return false;
+
+		UpdateCustomNameLocal(playerId, customName);
+
+		// Clients stop here. So does a server that could not read the save file, because writing
+		// it now would replace everything in it.
+		if (!EnsureSavedNamesLoaded())
+			return true;
+
+		string saveKey = GetGame().GetBackendApi().GetPlayerIdentityId(playerId);
+		if (saveKey.IsEmpty())
+			saveKey = GetFallbackKey(playerId);
+
+		if (saveKey.IsEmpty())
+			return true;
+
+		if (customName.IsEmpty())
 		{
-			BackendApi backendApi = GetGame().GetBackendApi();
-			if (backendApi)
-				identityId = backendApi.GetPlayerIdentityId(playerId);
+			m_CustomNames.Remove(saveKey);
 		}
-		
-		if (!identityId.IsEmpty())
-			return identityId;
-		
-		// Fallback to pseudo-UID
-		PlayerManager playerManager = GetGame().GetPlayerManager();
-		if (!playerManager)
+		else
+		{
+			CustomNameEntry entry = new CustomNameEntry();
+			entry.m_sCustomName = customName;
+			entry.m_iLastUpdated = System.GetUnixTime();
+			entry.m_sLastPlayerName = GetGame().GetPlayerManager().GetPlayerName(playerId);
+			m_CustomNames.Set(saveKey, entry);
+		}
+
+		SaveCustomNames();
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Look up the name saved for a connected player (server only). Names are saved under the
+	//! identity id, which the backend supplies some time after the player connects.
+	//! \param allowFallbackKey while there is no identity id, also look under the fallback key
+	//! \param[out] isFinal true once the identity id is known, so asking again cannot change the answer
+	//! \return the saved name, or an empty string
+	string FindSavedName(int playerId, bool allowFallbackKey, out bool isFinal)
+	{
+		string identityId = GetGame().GetBackendApi().GetPlayerIdentityId(playerId);
+		isFinal = !identityId.IsEmpty();
+		if (isFinal)
+			return GetCustomNameByUID(identityId);
+
+		if (!allowFallbackKey)
 			return "";
-		
-		string playerName = playerManager.GetPlayerName(playerId);
+
+		return GetCustomNameByUID(GetFallbackKey(playerId));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Key for a player with no identity id: sessions without a backend (Workbench, offline
+	//! hosting), or the first moments after connecting. It only matches again if the player has
+	//! the same player id and platform name next time.
+	//! \return empty while the platform name is not known yet
+	protected string GetFallbackKey(int playerId)
+	{
+		string playerName = GetGame().GetPlayerManager().GetPlayerName(playerId);
 		if (playerName.IsEmpty())
-			playerName = "Unknown";
-		
+			return "";
+
 		return string.Format("FALLBACK_%1_%2", playerId, playerName.Hash());
 	}
-	
+
 	//------------------------------------------------------------------------------------------------
-	protected string GetPlayerName(int playerId)
+	//! \return the session names table itself (not a copy), for replication to joining clients
+	map<int, string> GetSessionNames()
 	{
-		PlayerManager playerManager = GetGame().GetPlayerManager();
-		if (!playerManager)
-			return "Unknown";
-		
-		return playerManager.GetPlayerName(playerId);
+		return m_mSessionNames;
 	}
-	
+
 	//------------------------------------------------------------------------------------------------
-	void CheckAndRestoreCustomName(int playerId)
+	void ClearSessionNames()
 	{
-		string playerUID = GetPlayerUID(playerId);
-		if (playerUID.IsEmpty())
-			return;
-		
-		CustomNameEntry entry;
-		if (m_CustomNames.Find(playerUID, entry))
-		{
-			if (!entry.m_sCustomName.IsEmpty())
-			{
-				entry.m_sLastPlayerName = GetPlayerName(playerId);
-				entry.m_iLastUpdated = System.GetUnixTime();
-				
-				if (GetGame().InPlayMode() && Replication.IsServer())
-					SaveCustomNames();
-			}
-		}
+		m_mSessionNames.Clear();
 	}
-	
+
 	//------------------------------------------------------------------------------------------------
-	map<string, string> GetAllCustomNames()
-	{
-		map<string, string> result = new map<string, string>();
-		foreach (string uid, CustomNameEntry entry : m_CustomNames)
-		{
-			result[uid] = entry.m_sCustomName;
-		}
-		return result;
-	}
-	
-	//------------------------------------------------------------------------------------------------
-	bool RemoveCustomName(int playerId)
-	{
-		string playerUID = GetPlayerUID(playerId);
-		if (playerUID.IsEmpty())
-			return false;
-		
-		CustomNameEntry entry;
-		if (m_CustomNames.Find(playerUID, entry))
-		{
-			m_CustomNames.Remove(playerUID);
-			if (GetGame().InPlayMode() && Replication.IsServer())
-				SaveCustomNames();
-				
-			return true;
-		}
-		
-		return false;
-	}
-	
-	//------------------------------------------------------------------------------------------------
+	//! Length limits, no space at either end, and a character denylist. A denylist on purpose:
+	//! any-language names pass and only ASCII that breaks the save file or the UI's rich text is
+	//! refused. Do not index into the name; multibyte characters make Get() unreliable.
 	bool ValidateCustomName(string name)
 	{
 		int len = name.Length();
-		if (len < 3 || len > 30)
+		if (len < NAME_MIN_LENGTH || len > NAME_MAX_LENGTH)
+			return false;
+
+		if (name.StartsWith(" ") || name.EndsWith(" "))
 			return false;
 
 		if (name.Contains("\"") || name.Contains("\\"))
@@ -265,38 +207,50 @@ class CustomNamesManager
 
 		return true;
 	}
-	
+
 	//------------------------------------------------------------------------------------------------
-	protected void LoadCustomNames()
+	//! \return false if the file exists but could not be opened
+	protected bool LoadCustomNames()
 	{
-		Print(string.Format("[CustomNames] Loading custom names from %1", m_SaveFilePath), LogLevel.NORMAL);
-		FileHandle file = FileIO.OpenFile(m_SaveFilePath, FileMode.READ);
+		if (!FileIO.FileExists(SAVE_FILE_PATH))
+		{
+			Print(string.Format("[CustomNames] No saved names at %1, starting empty", SAVE_FILE_PATH));
+			return true;
+		}
+
+		FileHandle file = FileIO.OpenFile(SAVE_FILE_PATH, FileMode.READ);
 		if (!file)
 		{
-			Print("[CustomNames] No existing custom names file found - starting with empty database", LogLevel.NORMAL);
-			return;
+			Print(string.Format("[CustomNames] Cannot read %1, names will not be restored or saved", SAVE_FILE_PATH), LogLevel.ERROR);
+			return false;
 		}
 
 		ParseCustomNamesJsonFromFile(file);
 		file.Close();
+
+		Print(string.Format("[CustomNames] Loaded %1 saved names from %2", m_CustomNames.Count(), SAVE_FILE_PATH));
+		return true;
 	}
-	
+
 	//------------------------------------------------------------------------------------------------
 	protected void SaveCustomNames()
 	{
-		FileHandle file = FileIO.OpenFile(m_SaveFilePath, FileMode.WRITE);
+		FileHandle file = FileIO.OpenFile(SAVE_FILE_PATH, FileMode.WRITE);
 		if (!file)
 		{
-			// Try APPEND mode which might create the file
-			file = FileIO.OpenFile(m_SaveFilePath, FileMode.APPEND);
-			if (!file)
-				return;
+			// WRITE does not always create a missing file; APPEND does. Create it, then reopen to overwrite.
+			file = FileIO.OpenFile(SAVE_FILE_PATH, FileMode.APPEND);
+			if (file)
+			{
+				file.Close();
+				file = FileIO.OpenFile(SAVE_FILE_PATH, FileMode.WRITE);
+			}
+		}
 
-			// Close and reopen in WRITE mode to overwrite
-			file.Close();
-			file = FileIO.OpenFile(m_SaveFilePath, FileMode.WRITE);
-			if (!file)
-				return;
+		if (!file)
+		{
+			Print(string.Format("[CustomNames] Cannot write %1, name changes will not survive a restart", SAVE_FILE_PATH), LogLevel.ERROR);
+			return;
 		}
 
 		WriteCustomNamesJsonToFile(file);
@@ -304,6 +258,7 @@ class CustomNamesManager
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Platform names are not validated by us, so strip what would break the line-based reader below
 	protected string SanitizeForStorage(string value)
 	{
 		string clean = value;
@@ -332,126 +287,104 @@ class CustomNamesManager
 			file.WriteLine(string.Format("    \"lastPlayerName\": \"%1\"", SanitizeForStorage(entry.m_sLastPlayerName)));
 
 			if (count < total)
-			{
 				file.WriteLine("  },");
-			}
 			else
-			{
 				file.WriteLine("  }");
-			}
 		}
 
 		file.WriteLine("}");
 	}
-	
+
 	//------------------------------------------------------------------------------------------------
+	//! Reads only the layout WriteCustomNamesJsonToFile produces: one key per line. Entries saved
+	//! with an empty name (older versions wrote those on resetname) are dropped.
 	protected void ParseCustomNamesJsonFromFile(FileHandle file)
 	{
-		string currentUID = "";
-		CustomNameEntry currentEntry = null;
-		int parsedEntries = 0;
-		int lineNumber = 0;
+		string currentUID;
+		CustomNameEntry currentEntry;
 		string line;
 
 		while (file.ReadLine(line) != -1)
 		{
-			lineNumber++;
-			line.Trim();
-
-			if (line.IsEmpty() || line == "," || line == "{" || line == "}")
-				continue;
-
-			// Check if this line starts a new entry (contains a quoted UUID followed by colon)
-			// A UID line has format: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx": {
-			bool isUIDLine = line.Contains("\": ");
-			bool hasCustomName = line.Contains("customName");
-			bool hasLastUpdated = line.Contains("lastUpdated");
-			bool hasLastPlayerName = line.Contains("lastPlayerName");
-
-			if (isUIDLine && !hasCustomName && !hasLastUpdated && !hasLastPlayerName)
+			if (line.Contains("\"customName\""))
 			{
-				int firstQuote = line.IndexOf("\"");
-				if (firstQuote >= 0)
-				{
-					string afterFirstQuote = line.Substring(firstQuote + 1, line.Length() - firstQuote - 1);
-					int secondQuote = afterFirstQuote.IndexOf("\"");
-					if (secondQuote >= 0)
-					{
-						currentUID = afterFirstQuote.Substring(0, secondQuote);
-						currentEntry = new CustomNameEntry();
-						m_CustomNames[currentUID] = currentEntry;
-						parsedEntries++;
-					}
-				}
-			}
-			else if (currentEntry)
-			{
-				if (line.Contains("\"customName\""))
-				{
+				if (currentEntry)
 					currentEntry.m_sCustomName = ExtractJsonStringValue(line);
-				}
-				else if (line.Contains("\"lastUpdated\""))
-				{
-					string timeStr = ExtractJsonNumberValue(line);
-					currentEntry.m_iLastUpdated = timeStr.ToInt();
-				}
-				else if (line.Contains("\"lastPlayerName\""))
-				{
-					currentEntry.m_sLastPlayerName = ExtractJsonStringValue(line);
-				}
 			}
-		}
-
-		int finalCount = m_CustomNames.Count();
-		Print(string.Format("[CustomNames] JSON parsing complete: %1 entries parsed from %2 lines, %3 total custom names loaded",
-			parsedEntries, lineNumber, finalCount), LogLevel.NORMAL);
-
-		// Log each parsed entry for debugging
-		int loggedCount = 0;
-		foreach (string uid, CustomNameEntry entry : m_CustomNames)
-		{
-			if (!entry.m_sCustomName.IsEmpty())
+			else if (line.Contains("\"lastUpdated\""))
 			{
-				loggedCount++;
-				Print(string.Format("[CustomNames] Loaded: UID='%1' -> Name='%2' (Last: %3)",
-					uid, entry.m_sCustomName, entry.m_sLastPlayerName), LogLevel.NORMAL);
+				if (currentEntry)
+					currentEntry.m_iLastUpdated = ExtractJsonNumberValue(line).ToInt();
+			}
+			else if (line.Contains("\"lastPlayerName\""))
+			{
+				if (currentEntry)
+					currentEntry.m_sLastPlayerName = ExtractJsonStringValue(line);
+			}
+			else if (line.Contains("\": "))
+			{
+				// Any other quoted key opens a new entry: "<identity id>": {
+				currentUID = ExtractJsonKey(line);
+				currentEntry = null;
+				if (!currentUID.IsEmpty())
+				{
+					currentEntry = new CustomNameEntry();
+					m_CustomNames.Set(currentUID, currentEntry);
+				}
 			}
 		}
-		Print(string.Format("[CustomNames] Total non-empty entries: %1", loggedCount), LogLevel.NORMAL);
+
+		array<string> emptyUIDs = {};
+		foreach (string playerUID, CustomNameEntry entry : m_CustomNames)
+		{
+			if (entry.m_sCustomName.IsEmpty())
+				emptyUIDs.Insert(playerUID);
+		}
+
+		foreach (string emptyUID : emptyUIDs)
+		{
+			m_CustomNames.Remove(emptyUID);
+		}
 	}
-	
+
 	//------------------------------------------------------------------------------------------------
+	//! \return the text between the first pair of quotes on the line
+	protected string ExtractJsonKey(string line)
+	{
+		int firstQuote = line.IndexOf("\"");
+		if (firstQuote < 0)
+			return "";
+
+		string afterFirstQuote = line.Substring(firstQuote + 1, line.Length() - firstQuote - 1);
+		int secondQuote = afterFirstQuote.IndexOf("\"");
+		if (secondQuote < 0)
+			return "";
+
+		return afterFirstQuote.Substring(0, secondQuote);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! \return the quoted value after the colon
 	protected string ExtractJsonStringValue(string line)
 	{
 		int colonPos = line.IndexOf(":");
-		if (colonPos >= 0)
-		{
-			string afterColon = line.Substring(colonPos, line.Length() - colonPos);
-			int firstQuote = afterColon.IndexOf("\"");
-			if (firstQuote >= 0)
-			{
-				string afterFirstQuote = afterColon.Substring(firstQuote + 1, afterColon.Length() - firstQuote - 1);
-				int secondQuote = afterFirstQuote.IndexOf("\"");
-				if (secondQuote >= 0)
-				{
-					return afterFirstQuote.Substring(0, secondQuote);
-				}
-			}
-		}
-		return "";
+		if (colonPos < 0)
+			return "";
+
+		return ExtractJsonKey(line.Substring(colonPos, line.Length() - colonPos));
 	}
-	
+
 	//------------------------------------------------------------------------------------------------
+	//! \return the unquoted value after the colon, without the trailing comma
 	protected string ExtractJsonNumberValue(string line)
 	{
 		int colonPos = line.IndexOf(":");
-		if (colonPos >= 0)
-		{
-			string value = line.Substring(colonPos + 1, line.Length() - colonPos - 1);
-			value.Trim();
-			value.Replace(",", "");
-			return value;
-		}
-		return "0";
+		if (colonPos < 0)
+			return "0";
+
+		string value = line.Substring(colonPos + 1, line.Length() - colonPos - 1);
+		value.Replace(",", "");
+		value.TrimInPlace();
+		return value;
 	}
 }
